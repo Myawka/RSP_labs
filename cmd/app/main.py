@@ -18,12 +18,21 @@ except ConfigError as e:
 logging.getLogger("CONFIG").info("Environment variables loaded successfully")
 
 from internal.database.postgres import db
+from internal.repository.postgres import PgUserRepo, PgQuizRepo, PgQuestionRepo
 from internal.controller import health_controller, auth_controller, test_controller
+from internal.controller.error_handlers import register_error_handlers
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await db.connect()   # пул + повторные попытки; при неудаче приложение не стартует
+
+    # Репозитории создаются один раз на общем пуле соединений.
+    # Сервисы получают их через конструкторы (внедрение зависимостей).
+    app.state.user_repo = PgUserRepo(db.pool)
+    app.state.quiz_repo = PgQuizRepo(db.pool)
+    app.state.question_repo = PgQuestionRepo(db.pool)
+
     yield
     await db.close()
 
@@ -34,6 +43,8 @@ app = FastAPI(
     description="API для онлайн-платформы тестирования",
     lifespan=lifespan,
 )
+
+register_error_handlers(app)  # NotFoundError -> 404, AlreadyExistsError -> 409 и т.д.
 
 app.include_router(health_controller.router)
 app.include_router(auth_controller.router)

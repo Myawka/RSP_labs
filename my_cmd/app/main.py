@@ -6,8 +6,9 @@ import uvicorn
 from fastapi import FastAPI
 
 from internal.config.config import config, ConfigError
+from internal.middleware.request_id import setup_logging
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
+setup_logging()   # формат журнала с requestId в каждой строке
 
 # Проверка переменных окружения: при ошибке приложение не запускается
 try:
@@ -21,10 +22,7 @@ from internal.database.postgres import db
 from internal.repository.postgres import (
     PgUserRepo, PgQuizRepo, PgQuestionRepo, PgAttemptRepo,
 )
-from internal.controller import (
-    health_controller, auth_controller, test_controller, attempt_controller,
-)
-from internal.controller.error_handlers import register_error_handlers
+from internal.controller.setup import configure_web
 
 
 @asynccontextmanager
@@ -49,12 +47,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-register_error_handlers(app)  # NotFoundError -> 404, AlreadyExistsError/ConflictError -> 409, ...
-
-app.include_router(health_controller.router)
-app.include_router(auth_controller.router)
-app.include_router(test_controller.router)
-app.include_router(attempt_controller.router)
+# промежуточное ПО (X-Request-ID), единый обработчик ошибок и маршруты
+configure_web(app)
 
 if __name__ == "__main__":
-    uvicorn.run("cmd.app.main:app", host="0.0.0.0", port=config.HTTP_PORT, reload=True)
+    uvicorn.run("my_cmd.app.main:app", host="0.0.0.0", port=config.HTTP_PORT, reload=True)

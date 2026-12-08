@@ -1,6 +1,9 @@
 """Внедрение зависимостей: здесь собираются сервисы из репозиториев и часов."""
-from fastapi import Header, HTTPException, Request
+from typing import Annotated
 
+from fastapi import Header, Request
+
+from internal.controller.params import MAX_ID
 from internal.service.attempt_service import AttemptService
 from internal.service.clock import system_clock
 from internal.service.quiz_service import QuizService
@@ -15,9 +18,10 @@ def get_attempt_service(request: Request) -> AttemptService:
     return AttemptService(s.attempt_repo, s.quiz_repo, s.user_repo, system_clock)
 
 
-async def get_current_user_id(x_user_id: int | None = Header(default=None)) -> int:
+async def get_current_user_id(
+    x_user_id: Annotated[int, Header(ge=1, le=MAX_ID)],
+) -> int:
     """ВРЕМЕННАЯ замена аутентификации: id пользователя берётся из заголовка X-User-Id.
-    Когда появится реальный JWT, меняется только эта функция."""
-    if x_user_id is None:
-        raise HTTPException(status_code=401, detail="X-User-Id header is required")
+    Отсутствующий или неверный заголовок даёт 400 VALIDATION_ERROR.
+    Когда появится реальный JWT, меняется только эта функция (и ответ станет 401)."""
     return x_user_id

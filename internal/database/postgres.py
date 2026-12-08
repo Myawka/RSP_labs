@@ -10,6 +10,7 @@ logger = logging.getLogger("DATABASE")
 
 MAX_ATTEMPTS = 10
 
+
 class Database:
     """Пул соединений с PostgreSQL (ограниченный размер, повторные попытки при старте)."""
 
@@ -31,11 +32,12 @@ class Database:
         for attempt in range(1, MAX_ATTEMPTS + 1):
             pool = AsyncConnectionPool(
                 conninfo,
-                min_size=min(2, config.DB_MAX_CONNS),
-                max_size=config.DB_MAX_CONNS,
-                max_lifetime=30 * 60,
-                max_idle=5 * 60,
-                check=AsyncConnectionPool.check_connection,
+                min_size=min(2, config.DB_MAX_CONNS),  # «тёплые» соединения
+                max_size=config.DB_MAX_CONNS,          # верхняя граница пула
+                max_lifetime=30 * 60,                  # максимальное время жизни, сек
+                max_idle=5 * 60,                       # закрытие простаивающих, сек
+                check=AsyncConnectionPool.check_connection,  # проверка соединения при выдаче
+                timeout=5,                             # ждать соединение не дольше 5 сек
                 open=False,
             )
             try:

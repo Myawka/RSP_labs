@@ -17,17 +17,16 @@ DEFAULT_LIMIT = 20
 
 
 def map_error(err: psycopg.Error) -> Exception:
-    """Преобразует ошибку драйвера в доменную ошибку."""
-    constraint = err.diag.constraint_name or ""
-    detail = constraint or err.diag.message_primary or str(err)
-
+    """Преобразует ошибку драйвера в доменную ошибку.
+    Тексты сообщений общие: имена ограничений и SQL клиенту не раскрываются.
+    Исходная ошибка сохраняется в __cause__ (см. translate_errors) и попадает в журнал."""
     if isinstance(err, pgerr.UniqueViolation):            # SQLSTATE 23505
-        return AlreadyExistsError(f"already exists: {detail}")
+        return AlreadyExistsError("resource already exists")
     if isinstance(err, pgerr.ForeignKeyViolation):        # SQLSTATE 23503
-        return ConflictError(f"conflict: {detail}")
+        return ConflictError("operation conflicts with related data")
     if isinstance(err, (pgerr.CheckViolation,             # SQLSTATE 23514
                         pgerr.InvalidTextRepresentation)):  # SQLSTATE 22P02
-        return InvalidInputError(f"invalid input: {detail}")
+        return InvalidInputError("invalid input")
     return RuntimeError(f"database error: {err}")          # прочие: сеть, таймаут и т.д.
 
 

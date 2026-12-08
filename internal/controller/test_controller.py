@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Response, status
 
 from internal.controller.dependencies import get_current_user_id, get_quiz_service
+from internal.controller.params import IdPath, Limit, Offset
 from internal.models.test_models import CreateTestRequest, UpdateTestRequest, TestResponse
 from internal.service.quiz_service import QuizService
 
@@ -21,7 +22,7 @@ async def create_test(
 
 
 @router.get("", response_model=list[TestResponse])
-async def list_tests(limit: int = 20, offset: int = 0,
+async def list_tests(limit: Limit = 20, offset: Offset = 0,
                      is_published: bool | None = None,
                      service: QuizService = Depends(get_quiz_service)):
     quizzes = await service.list(limit, offset, is_published)
@@ -29,12 +30,12 @@ async def list_tests(limit: int = 20, offset: int = 0,
 
 
 @router.get("/{test_id}", response_model=TestResponse)
-async def get_test(test_id: int, service: QuizService = Depends(get_quiz_service)):
+async def get_test(test_id: IdPath, service: QuizService = Depends(get_quiz_service)):
     return TestResponse.from_domain(await service.get(test_id))
 
 
 @router.put("/{test_id}", response_model=TestResponse)
-async def update_test(test_id: int, req: UpdateTestRequest,
+async def update_test(test_id: IdPath, req: UpdateTestRequest,
                       service: QuizService = Depends(get_quiz_service)):
     quiz = await service.update(test_id, req.title, req.description,
                                 req.time_limit_seconds, req.questions_count,
@@ -43,6 +44,6 @@ async def update_test(test_id: int, req: UpdateTestRequest,
 
 
 @router.delete("/{test_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_test(test_id: int, service: QuizService = Depends(get_quiz_service)):
+async def delete_test(test_id: IdPath, service: QuizService = Depends(get_quiz_service)):
     await service.delete(test_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

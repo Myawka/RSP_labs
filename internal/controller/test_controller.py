@@ -1,17 +1,48 @@
-from fastapi import APIRouter
-from internal.models.test_models import CreateTestRequest, TestResponse
+from fastapi import APIRouter, Depends, Response, status
+
+from internal.controller.dependencies import get_current_user_id, get_quiz_service
+from internal.models.test_models import CreateTestRequest, UpdateTestRequest, TestResponse
+from internal.service.quiz_service import QuizService
 
 router = APIRouter(prefix="/api/v1/tests", tags=["Tests"])
 
-@router.get("", response_model=list[TestResponse])
-async def get_tests():
-    # TODO: Заглушка. Позже будет вызов TestService
-    return [
-        TestResponse(id=1, title="Python Basics", description="Test your Python skills", duration_minutes=30, is_published=True),
-        TestResponse(id=2, title="SQL Fundamentals", description="Basic SQL questions", duration_minutes=20, is_published=True),
-    ]
 
-@router.post("", response_model=TestResponse)
-async def create_test(request: CreateTestRequest):
-    # TODO: Заглушка
-    return TestResponse(id=99, title=request.title, description=request.description, duration_minutes=request.duration_minutes, is_published=False)
+@router.post("", response_model=TestResponse, status_code=status.HTTP_201_CREATED)
+async def create_test(
+    req: CreateTestRequest,
+    response: Response,
+    user_id: int = Depends(get_current_user_id),
+    service: QuizService = Depends(get_quiz_service),
+):
+    quiz = await service.create(user_id, req.title, req.description,
+                                req.time_limit_seconds, req.questions_count)
+    response.headers["Location"] = f"/api/v1/tests/{quiz.id}"
+    return TestResponse.from_domain(quiz)
+
+
+@router.get("", response_model=list[TestResponse])
+async def list_tests(limit: int = 20, offset: int = 0,
+                     is_published: bool | None = None,
+                     service: QuizService = Depends(get_quiz_service)):
+    quizzes = await service.list(limit, offset, is_published)
+    return [TestResponse.from_domain(q) for q in quizzes]
+
+
+@router.get("/{test_id}", response_model=TestResponse)
+async def get_test(test_id: int, service: QuizService = Depends(get_quiz_service)):
+    return TestResponse.from_domain(await service.get(test_id))
+
+
+@router.put("/{test_id}", response_model=TestResponse)
+async def update_test(test_id: int, req: UpdateTestRequest,
+                      service: QuizService = Depends(get_quiz_service)):
+    quiz = await service.update(test_id, req.title, req.description,
+                                req.time_limit_seconds, req.questions_count,
+                                req.is_published)
+    return TestResponse.from_domain(quiz)
+
+
+@router.delete("/{test_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_test(test_id: int, service: QuizService = Depends(get_quiz_service)):
+    await service.delete(test_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

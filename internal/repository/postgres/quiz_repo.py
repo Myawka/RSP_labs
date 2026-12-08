@@ -44,14 +44,24 @@ class PgQuizRepo:
             raise NotFoundError("quiz not found")
         return _to_quiz(row)
 
-    async def list(self, limit: int, offset: int) -> list[Quiz]:
+    async def list(self, limit: int, offset: int,
+                   is_published: bool | None = None) -> list[Quiz]:
         limit, offset = normalize_page(limit, offset)
-        q = f"""SELECT {_COLUMNS} FROM tests
-                ORDER BY created_at DESC, id DESC
-                LIMIT %s OFFSET %s"""
+        # два статических запроса: значения только через параметры, текст SQL не склеивается
+        if is_published is None:
+            q = f"""SELECT {_COLUMNS} FROM tests
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT %s OFFSET %s"""
+            params = (limit, offset)
+        else:
+            q = f"""SELECT {_COLUMNS} FROM tests
+                    WHERE is_published = %s
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT %s OFFSET %s"""
+            params = (is_published, limit, offset)
         with translate_errors():
             async with self._pool.connection() as conn:
-                cur = await conn.execute(q, (limit, offset))
+                cur = await conn.execute(q, params)
                 rows = await cur.fetchall()
         return [_to_quiz(r) for r in rows]
 

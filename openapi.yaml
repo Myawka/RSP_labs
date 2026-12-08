@@ -1,0 +1,188 @@
+openapi: 3.0.3
+info:
+  title: Online Testing Platform API
+  description: Спецификация REST API для платформы онлайн-тестирования (Лабораторная работа №2)
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Локальный сервер разработки
+
+paths:
+  /tests:
+    get:
+      summary: Получение списка доступных тестов
+      tags:
+        - Tests
+      parameters:
+        - name: is_published
+          in: query
+          description: Фильтр по статусу публикации (true/false)
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Успешный запрос
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TestResponse'
+    post:
+      summary: Создание нового теста (только для Составителя)
+      tags:
+        - Tests
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestRequest'
+      responses:
+        '201':
+          description: Тест успешно создан
+        '400':
+          description: Ошибка валидации данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /tests/{testId}/attempts:
+    post:
+      summary: Начало прохождения теста (создание попытки)
+      tags:
+        - Attempts
+      parameters:
+        - name: testId
+          in: path
+          required: true
+          description: UUID теста
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Попытка успешно создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptResponse'
+        '404':
+          description: Тест не найден
+
+  /attempts/{attemptId}/answers:
+    post:
+      summary: Отправка ответа на вопрос
+      tags:
+        - Attempts
+      parameters:
+        - name: attemptId
+          in: path
+          required: true
+          description: UUID попытки
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitAnswerRequest'
+      responses:
+        '200':
+          description: Ответ успешно сохранен
+        '400':
+          description: Ошибка валидации данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    CreateTestRequest:
+      type: object
+      required:
+        - title
+        - time_limit_seconds
+      properties:
+        title:
+          type: string
+          example: "Основы программирования на Python"
+        description:
+          type: string
+          example: "Тест для проверки базовых знаний синтаксиса"
+        time_limit_seconds:
+          type: integer
+          example: 3600
+        questions_count:
+          type: integer
+          example: 10
+
+    TestResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "123e4567-e89b-12d3-a456-426614174000"
+        title:
+          type: string
+        author_id:
+          type: string
+          format: uuid
+        is_published:
+          type: boolean
+        time_limit_seconds:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    AttemptResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "987f6543-e21b-12d3-a456-426614174999"
+        test_id:
+          type: string
+          format: uuid
+        started_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [in_progress, finished, expired]
+
+    SubmitAnswerRequest:
+      type: object
+      required:
+        - question_id
+        - answer_option_id
+      properties:
+        question_id:
+          type: string
+          format: uuid
+        answer_option_id:
+          type: string
+          format: uuid
+          description: UUID выбранного варианта ответа
+
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          example: "INVALID_INPUT"
+        message:
+          type: string
+          example: "Поле title не может быть пустым"
+        timestamp:
+          type: string
+          format: date-time

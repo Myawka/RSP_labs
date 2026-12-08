@@ -10,7 +10,6 @@ logger = logging.getLogger("DATABASE")
 
 MAX_ATTEMPTS = 10
 
-
 class Database:
     """Пул соединений с PostgreSQL (ограниченный размер, повторные попытки при старте)."""
 

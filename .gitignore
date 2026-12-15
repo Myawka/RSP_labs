@@ -1,7 +1,18 @@
+# секреты и локальная конфигурация
 .env
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
 venv/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# IDE
 .idea/
 .vscode/

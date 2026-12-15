@@ -1,3 +1,5 @@
 pytest
 pytest-asyncio
 httpx
+pyyaml
+openapi-spec-validator

@@ -13,7 +13,6 @@ class Config:
     APP_ENV = os.getenv("APP_ENV", "development")
     HTTP_PORT = int(os.getenv("HTTP_PORT", 8080))
     VERSION = os.getenv("VERSION", "1.0.0")
-    SECRET_KEY = os.getenv("SECRET_KEY", "default_secret")
 
     # --- PostgreSQL ---
     DB_HOST = os.getenv("DB_HOST", "")

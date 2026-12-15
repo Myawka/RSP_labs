@@ -27,6 +27,9 @@ def setup_logging() -> None:
     for handler in logging.getLogger().handlers:
         handler.addFilter(f)
 
+    from internal.middleware.access_log import configure_access_logger
+    configure_access_logger()   # JSON-журнал запросов (ЛР №10)
+
 
 class RequestIdMiddleware:
     """Выполняется ДО обработчика (роутера): идентификатор уже есть, когда начинает работать код приложения."""

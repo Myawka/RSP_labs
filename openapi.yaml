@@ -1,11 +1,11 @@
 openapi: 3.0.3
 info:
   title: Online Testing Platform API
-  description: 'Спецификация REST API платформы онлайн-тестирования. Версия 1.3.0 (лабораторная работа
-    №9): аутентификация по JWT (схема BearerAuth), ролевая модель доступа (examinee - роль user, author
-    - роль admin), коды ошибок UNAUTHORIZED (401) и FORBIDDEN (403). Публичны только /health, /auth/register
-    и /auth/login.'
-  version: 1.3.0
+  description: 'Спецификация REST API платформы онлайн-тестирования (итоговая версия, ЛР №10). Описаны
+    все реализованные эндпоинты. Аутентификация: JWT (схема bearerAuth); роли: examinee (Тестируемый)
+    и author (Составитель тестов). Публичны только /health, /auth/register и /auth/login. Все ошибки возвращаются
+    в формате схемы Error с заголовком X-Request-ID.'
+  version: 1.4.0
 servers:
 - url: http://localhost:8080/api/v1
   description: Локальный сервер разработки
@@ -229,26 +229,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
-  /attempts/{attemptId}/answers:
-    post:
-      summary: Отправка ответа на вопрос (будет реализовано в следующих работах)
-      tags:
-      - Attempts
-      parameters:
-      - $ref: '#/components/parameters/AttemptId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SubmitAnswerRequest'
-      responses:
-        '200':
-          description: Ответ успешно сохранен
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /attempts/{attemptId}/finish:
     post:
       summary: Завершение попытки и подсчёт результата (владелец или роль author)
@@ -296,8 +276,8 @@ paths:
       responses:
         '201':
           description: Пользователь создан (без полей password и password_hash)
-          headers: &id001
-            X-Request-ID: &id002
+          headers:
+            X-Request-ID:
               $ref: '#/components/headers/XRequestId'
           content:
             application/json:
@@ -324,7 +304,9 @@ paths:
       responses:
         '200':
           description: Токен выдан
-          headers: *id001
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
           content:
             application/json:
               schema:
@@ -338,15 +320,33 @@ paths:
       security: []
   /health:
     get:
-      summary: Проверка работоспособности и доступности БД
+      summary: 'Проверка работоспособности: выполняется SELECT 1 к PostgreSQL'
+      description: Публичный эндпоинт (его вызывает healthcheck Docker). Доступен также по короткому пути
+        /health вне префикса /api/v1.
       tags:
       - Health
       security: []
       responses:
         '200':
           description: Приложение и БД работают
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: UP
+                db: UP
+                timestamp: '2026-12-15T10:00:00Z'
         '503':
-          description: БД недоступна
+          description: Нет связи с БД
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: DOWN
+                db: DOWN
+                timestamp: '2026-12-15T10:00:00Z'
 components:
   headers:
     XRequestId:
@@ -419,7 +419,8 @@ components:
       description: Нет токена, он неверный или просроченный; неверный email или пароль при входе (код
         UNAUTHORIZED)
       headers:
-        X-Request-ID: *id002
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestId'
         WWW-Authenticate:
           description: Ожидаемая схема аутентификации
           schema:
@@ -432,7 +433,9 @@ components:
     Forbidden:
       description: 'Прав недостаточно: нужная роль отсутствует или ресурс принадлежит другому пользователю
         (код FORBIDDEN)'
-      headers: *id001
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestId'
       content:
         application/json:
           schema:
@@ -567,22 +570,6 @@ components:
           type: integer
         max_score:
           type: integer
-    SubmitAnswerRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - question_id
-      - answer_option_id
-      properties:
-        question_id:
-          type: integer
-          format: int64
-          minimum: 1
-        answer_option_id:
-          type: integer
-          format: int64
-          minimum: 1
-          description: Идентификатор выбранного варианта ответа
     FieldIssue:
       type: object
       required:
@@ -676,11 +663,31 @@ components:
           type: integer
           description: Срок жизни в секундах
           example: 3600
+    HealthResponse:
+      type: object
+      required:
+      - status
+      - db
+      - timestamp
+      properties:
+        status:
+          type: string
+          enum:
+          - UP
+          - DOWN
+        db:
+          type: string
+          enum:
+          - UP
+          - DOWN
+        timestamp:
+          type: string
+          format: date-time
   securitySchemes:
-    BearerAuth:
+    bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
       description: 'Токен из POST /auth/login в заголовке Authorization: Bearer <token>'
 security:
-- BearerAuth: []
+- bearerAuth: []

@@ -1,39 +1,67 @@
 openapi: 3.0.3
 info:
   title: Online Testing Platform API
-  description: Спецификация REST API для платформы онлайн-тестирования (Лабораторная работа №2)
-  version: 1.0.0
-
+  description: 'Спецификация REST API платформы онлайн-тестирования. Версия 1.3.0 (лабораторная работа
+    №9): аутентификация по JWT (схема BearerAuth), ролевая модель доступа (examinee - роль user, author
+    - роль admin), коды ошибок UNAUTHORIZED (401) и FORBIDDEN (403). Публичны только /health, /auth/register
+    и /auth/login.'
+  version: 1.3.0
 servers:
-  - url: http://localhost:8080/api/v1
-    description: Локальный сервер разработки
-
+- url: http://localhost:8080/api/v1
+  description: Локальный сервер разработки
 paths:
   /tests:
     get:
-      summary: Получение списка доступных тестов
+      summary: Получение списка тестов
       tags:
-        - Tests
+      - Tests
       parameters:
-        - name: is_published
-          in: query
-          description: Фильтр по статусу публикации (true/false)
-          required: false
-          schema:
-            type: boolean
+      - name: is_published
+        in: query
+        description: Фильтр по статусу публикации (true/false)
+        required: false
+        schema:
+          type: boolean
+      - name: limit
+        in: query
+        description: Максимум элементов в ответе
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+          maximum: 100
+      - name: offset
+        in: query
+        description: Сколько записей пропустить
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+          maximum: 1000000000
       responses:
         '200':
           description: Успешный запрос
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/TestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
-      summary: Создание нового теста (только для Составителя)
+      summary: Создание нового теста (только роль author)
       tags:
-        - Tests
+      - Tests
       requestBody:
         required: true
         content:
@@ -43,49 +71,171 @@ paths:
       responses:
         '201':
           description: Тест успешно создан
-        '400':
-          description: Ошибка валидации данных
+          headers:
+            Location:
+              description: URL созданного ресурса
+              schema:
+                type: string
+                example: /api/v1/tests/1
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
+                $ref: '#/components/schemas/TestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /tests/{testId}:
+    parameters:
+    - $ref: '#/components/parameters/TestId'
+    get:
+      summary: Получение информации о тесте
+      tags:
+      - Tests
+      responses:
+        '200':
+          description: Успешный запрос
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      summary: Редактирование теста (только роль author)
+      tags:
+      - Tests
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRequest'
+      responses:
+        '200':
+          description: Тест изменён
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      summary: Удаление теста (только роль author)
+      tags:
+      - Tests
+      responses:
+        '204':
+          description: Тест удалён (тело ответа пустое)
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /tests/{testId}/attempts:
     post:
       summary: Начало прохождения теста (создание попытки)
       tags:
-        - Attempts
+      - Attempts
       parameters:
-        - name: testId
-          in: path
-          required: true
-          description: UUID теста
-          schema:
-            type: string
-            format: uuid
+      - $ref: '#/components/parameters/TestId'
       responses:
         '201':
           description: Попытка успешно создана
+          headers:
+            Location:
+              description: URL созданной попытки
+              schema:
+                type: string
+                example: /api/v1/attempts/1
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AttemptResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
-          description: Тест не найден
-
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /attempts/{attemptId}:
+    get:
+      summary: Получение попытки (владелец или роль author)
+      tags:
+      - Attempts
+      parameters:
+      - $ref: '#/components/parameters/AttemptId'
+      responses:
+        '200':
+          description: Успешный запрос
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /attempts/{attemptId}/answers:
     post:
-      summary: Отправка ответа на вопрос
+      summary: Отправка ответа на вопрос (будет реализовано в следующих работах)
       tags:
-        - Attempts
+      - Attempts
       parameters:
-        - name: attemptId
-          in: path
-          required: true
-          description: UUID попытки
-          schema:
-            type: string
-            format: uuid
+      - $ref: '#/components/parameters/AttemptId'
       requestBody:
         required: true
         content:
@@ -96,93 +246,441 @@ paths:
         '200':
           description: Ответ успешно сохранен
         '400':
-          description: Ошибка валидации данных
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /attempts/{attemptId}/finish:
+    post:
+      summary: Завершение попытки и подсчёт результата (владелец или роль author)
+      description: 'Если время на тест вышло, попытка получает статус expired, а ответ - 409 CONFLICT.
+        Повторное завершение также возвращает 409.
+
+        '
+      tags:
+      - Attempts
+      parameters:
+      - $ref: '#/components/parameters/AttemptId'
+      responses:
+        '200':
+          description: Попытка завершена, результат подсчитан
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/XRequestId'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
+                $ref: '#/components/schemas/AttemptResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /auth/register:
+    post:
+      summary: Регистрация нового пользователя (роль examinee)
+      tags:
+      - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Пользователь создан (без полей password и password_hash)
+          headers: &id001
+            X-Request-ID: &id002
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+  /auth/login:
+    post:
+      summary: 'Вход: получение JWT'
+      tags:
+      - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Токен выдан
+          headers: *id001
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security: []
+  /health:
+    get:
+      summary: Проверка работоспособности и доступности БД
+      tags:
+      - Health
+      security: []
+      responses:
+        '200':
+          description: Приложение и БД работают
+        '503':
+          description: БД недоступна
 components:
+  headers:
+    XRequestId:
+      description: Уникальный идентификатор запроса. Совпадает со значением requestId в теле ошибки и
+        записью в журнале сервера.
+      schema:
+        type: string
+        format: uuid
+  parameters:
+    TestId:
+      name: testId
+      in: path
+      required: true
+      description: Идентификатор теста
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    AttemptId:
+      name: attemptId
+      in: path
+      required: true
+      description: Идентификатор попытки
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+  responses:
+    BadRequest:
+      description: 'Некорректный запрос. Коды: VALIDATION_ERROR (правила DTO, параметры пути и запроса),
+        MALFORMED_JSON (неверный JSON, неверный тип значения, неизвестное поле), INVALID_INPUT (нарушено
+        бизнес-правило).
+
+        '
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Ресурс не найден или неизвестный путь (код NOT_FOUND)
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Конфликт с текущим состоянием системы (код CONFLICT)
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Внутренняя ошибка сервера. Клиент получает только общее сообщение и requestId.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Нет токена, он неверный или просроченный; неверный email или пароль при входе (код
+        UNAUTHORIZED)
+      headers:
+        X-Request-ID: *id002
+        WWW-Authenticate:
+          description: Ожидаемая схема аутентификации
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 'Прав недостаточно: нужная роль отсутствует или ресурс принадлежит другому пользователю
+        (код FORBIDDEN)'
+      headers: *id001
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
     CreateTestRequest:
       type: object
+      additionalProperties: false
       required:
-        - title
-        - time_limit_seconds
+      - title
+      - time_limit_seconds
+      - questions_count
       properties:
         title:
           type: string
-          example: "Основы программирования на Python"
+          minLength: 1
+          maxLength: 255
+          description: Название (пробелы по краям обрезаются, пустое недопустимо)
+          example: Основы программирования на Python
         description:
           type: string
-          example: "Тест для проверки базовых знаний синтаксиса"
+          nullable: true
+          maxLength: 5000
+          example: Тест для проверки базовых знаний синтаксиса
         time_limit_seconds:
           type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: 'Время на прохождение в секундах. Не менее 5 секунд на каждый вопрос (questions_count
+            * 5). Бизнес-правило сервиса: от 60 до 28800 секунд.
+
+            '
           example: 3600
         questions_count:
           type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Сколько случайных вопросов выдаётся в попытке
           example: 10
-
+    UpdateTestRequest:
+      allOf:
+      - $ref: '#/components/schemas/CreateTestRequest'
+      - type: object
+        properties:
+          is_published:
+            type: boolean
+            default: false
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - username
+      - email
+      - password
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
     TestResponse:
       type: object
       properties:
         id:
-          type: string
-          format: uuid
-          example: "123e4567-e89b-12d3-a456-426614174000"
+          type: integer
+          format: int64
+          example: 1
         title:
           type: string
-        author_id:
+        description:
           type: string
-          format: uuid
+          nullable: true
+        author_id:
+          type: integer
+          format: int64
         is_published:
           type: boolean
         time_limit_seconds:
           type: integer
+        questions_count:
+          type: integer
         created_at:
           type: string
           format: date-time
-
     AttemptResponse:
       type: object
       properties:
         id:
-          type: string
-          format: uuid
-          example: "987f6543-e21b-12d3-a456-426614174999"
+          type: integer
+          format: int64
+          example: 1
         test_id:
-          type: string
-          format: uuid
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
         started_at:
           type: string
           format: date-time
-        status:
-          type: string
-          enum: [in_progress, finished, expired]
-
-    SubmitAnswerRequest:
-      type: object
-      required:
-        - question_id
-        - answer_option_id
-      properties:
-        question_id:
-          type: string
-          format: uuid
-        answer_option_id:
-          type: string
-          format: uuid
-          description: UUID выбранного варианта ответа
-
-    ErrorResponse:
-      type: object
-      properties:
-        code:
-          type: string
-          example: "INVALID_INPUT"
-        message:
-          type: string
-          example: "Поле title не может быть пустым"
-        timestamp:
+        finished_at:
           type: string
           format: date-time
+          nullable: true
+        status:
+          type: string
+          enum:
+          - in_progress
+          - finished
+          - expired
+        score:
+          type: integer
+        max_score:
+          type: integer
+    SubmitAnswerRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - question_id
+      - answer_option_id
+      properties:
+        question_id:
+          type: integer
+          format: int64
+          minimum: 1
+        answer_option_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Идентификатор выбранного варианта ответа
+    FieldIssue:
+      type: object
+      required:
+      - field
+      - issue
+      properties:
+        field:
+          type: string
+          description: Имя поля в JSON, параметра запроса или пути
+          example: title
+        issue:
+          type: string
+          example: String should have at least 1 character
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          - requestId
+          - timestamp
+          properties:
+            code:
+              type: string
+              description: 'Машиночитаемый код. Ошибки фреймворка (405, 415) возвращаются с кодом, совпадающим
+                с названием статуса (METHOD_NOT_ALLOWED, UNSUPPORTED_MEDIA_TYPE).
+
+                '
+              enum:
+              - VALIDATION_ERROR
+              - MALFORMED_JSON
+              - INVALID_INPUT
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - INTERNAL_ERROR
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              description: Сообщение для человека. Для 500 - только общее "internal server error".
+              example: request validation failed
+            details:
+              type: array
+              items:
+                $ref: '#/components/schemas/FieldIssue'
+            requestId:
+              type: string
+              description: Идентификатор запроса, совпадает с заголовком X-Request-ID
+              example: 946e6624-40bc-4e56-abe0-5ddc60f16423
+            timestamp:
+              type: string
+              format: date-time
+              description: Время ошибки в UTC (ISO 8601)
+              example: '2026-12-09T13:44:07Z'
+    UserResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+          - examinee
+          - author
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+    TokenResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: 'JWT (payload: sub - id пользователя, role, iat, exp)'
+        token_type:
+          type: string
+          example: Bearer
+        expires_in:
+          type: integer
+          description: Срок жизни в секундах
+          example: 3600
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Токен из POST /auth/login в заголовке Authorization: Bearer <token>'
+security:
+- BearerAuth: []

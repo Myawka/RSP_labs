@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from internal.domain import (
-    Quiz, NotFoundError, ConflictError, IN_PROGRESS, FINISHED, EXPIRED,
+    Actor, Quiz, NotFoundError, ConflictError, ForbiddenError,
+    ROLE_EXAMINEE, ROLE_AUTHOR, IN_PROGRESS, FINISHED, EXPIRED,
 )
 from internal.service.attempt_service import AttemptService
 
@@ -13,6 +14,9 @@ from fakes import FakeAttemptRepo, FakeQuizRepo, FakeUserRepo
 
 NOW = datetime(2027, 1, 15, 10, 0, tzinfo=timezone.utc)
 USER_ID = 7
+OWNER = Actor(USER_ID, ROLE_EXAMINEE)          # владелец попытки
+STRANGER = Actor(99, ROLE_EXAMINEE)            # другой пользователь
+AUTHOR = Actor(1, ROLE_AUTHOR)                 # роль author (аналог admin)
 
 
 async def make_env(published: bool = True):
@@ -74,7 +78,7 @@ async def test_finish_success():
     env[2].correct_answers = 4
 
     later = NOW + timedelta(minutes=5)           # в пределах 10 минут
-    result = await service(env, later).finish(attempt.id)
+    result = await service(env, later).finish(attempt.id, OWNER)
 
     assert result.status == FINISHED
     assert result.score == 4
@@ -85,9 +89,9 @@ async def test_finish_success():
 async def test_finish_twice_conflicts():
     env = await make_env()
     attempt = await service(env).start(USER_ID, env[3])
-    await service(env, NOW + timedelta(minutes=1)).finish(attempt.id)
+    await service(env, NOW + timedelta(minutes=1)).finish(attempt.id, OWNER)
     with pytest.raises(ConflictError):
-        await service(env, NOW + timedelta(minutes=2)).finish(attempt.id)
+        await service(env, NOW + timedelta(minutes=2)).finish(attempt.id, OWNER)
 
 
 # Правило, зависящее от времени: после лимита попытка помечается expired, ответ 409
@@ -97,7 +101,30 @@ async def test_finish_after_time_limit_marks_expired():
 
     too_late = NOW + timedelta(minutes=11)       # лимит 10 минут
     with pytest.raises(ConflictError):
-        await service(env, too_late).finish(attempt.id)
+        await service(env, too_late).finish(attempt.id, OWNER)
 
     saved = await env[2].get_by_id(attempt.id)
     assert saved.status == EXPIRED
+
+
+# Владение ресурсом: чужую попытку нельзя ни получить, ни завершить -> ForbiddenError
+async def test_stranger_cannot_get_or_finish_foreign_attempt():
+    env = await make_env()
+    attempt = await service(env).start(USER_ID, env[3])
+
+    with pytest.raises(ForbiddenError):
+        await service(env).get(attempt.id, STRANGER)
+    with pytest.raises(ForbiddenError):
+        await service(env).finish(attempt.id, STRANGER)
+
+    saved = await env[2].get_by_id(attempt.id)
+    assert saved.status == IN_PROGRESS            # чужое действие ничего не изменило
+
+
+# Владелец и роль author имеют доступ
+async def test_owner_and_author_can_get_attempt():
+    env = await make_env()
+    attempt = await service(env).start(USER_ID, env[3])
+
+    assert (await service(env).get(attempt.id, OWNER)).id == attempt.id
+    assert (await service(env).get(attempt.id, AUTHOR)).id == attempt.id

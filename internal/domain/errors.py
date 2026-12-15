@@ -16,3 +16,11 @@ class ConflictError(DomainError):
 
 class InvalidInputError(DomainError):
     """Нарушение CHECK или неверный формат значения."""
+
+
+class UnauthorizedError(DomainError):
+    """Не удалось установить личность: неверный пароль, нет или плохой токен."""
+
+
+class ForbiddenError(DomainError):
+    """Личность известна, но прав на это действие нет."""

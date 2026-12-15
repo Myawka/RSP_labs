@@ -8,9 +8,12 @@ from fastapi.testclient import TestClient
 
 from internal.controller.dependencies import get_quiz_service
 from internal.controller.setup import configure_web
-from internal.domain import NotFoundError, ConflictError, InvalidInputError
+from internal.domain import NotFoundError, ConflictError, InvalidInputError, ROLE_AUTHOR
+from internal.security.tokens import TokenService
 
-HEADERS = {"X-User-Id": "1"}
+TOKENS = TokenService("http-test-secret-0123456789abcdef-0123456789", 3600)
+# все маршруты теперь защищены: запросы идут с токеном автора (роль, которой доступно всё)
+HEADERS = {"Authorization": f"Bearer {TOKENS.issue(1, ROLE_AUTHOR)[0]}"}
 VALID_BODY = {"title": "Python", "time_limit_seconds": 600, "questions_count": 5}
 
 
@@ -45,6 +48,7 @@ class StubQuizService:
 def client() -> TestClient:
     app = FastAPI()
     configure_web(app)
+    app.state.token_service = TOKENS
     # raise_server_exceptions=False: 500 приходит как обычный ответ, а не исключение в тесте
     return TestClient(app, raise_server_exceptions=False)
 
@@ -103,7 +107,7 @@ def test_broken_json_is_malformed_json(client):
 # --- параметры запроса и пути
 def test_limit_out_of_range(client):
     stub_service(client)
-    r = client.get("/api/v1/tests?limit=1000")
+    r = client.get("/api/v1/tests?limit=1000", headers=HEADERS)
 
     assert r.status_code == 400
     error = r.json()["error"]
@@ -113,7 +117,7 @@ def test_limit_out_of_range(client):
 
 def test_path_id_must_be_a_number(client):
     stub_service(client)
-    r = client.get("/api/v1/tests/abc")
+    r = client.get("/api/v1/tests/abc", headers=HEADERS)
 
     assert r.status_code == 400
     error = r.json()["error"]
@@ -121,18 +125,20 @@ def test_path_id_must_be_a_number(client):
     assert error["details"][0]["field"] == "test_id"
 
 
-def test_missing_user_header(client):
+def test_missing_token_uses_unified_error_format(client):
     stub_service(client)
     r = client.post("/api/v1/tests", json=VALID_BODY)
 
-    assert r.status_code == 400
-    assert r.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert r.status_code == 401
+    error = r.json()["error"]
+    assert error["code"] == "UNAUTHORIZED"
+    assert error["requestId"] == r.headers["X-Request-ID"]
 
 
 # --- ошибки предметной области из сервиса
 def test_not_found_from_service(client):
     stub_service(client, NotFoundError("quiz not found"))
-    r = client.get("/api/v1/tests/5")
+    r = client.get("/api/v1/tests/5", headers=HEADERS)
 
     assert r.status_code == 404
     error = r.json()["error"]
@@ -142,11 +148,11 @@ def test_not_found_from_service(client):
 
 def test_conflict_and_invalid_input_from_service(client):
     stub_service(client, ConflictError("test is not published"))
-    assert client.get("/api/v1/tests/5").json()["error"]["code"] == "CONFLICT"
-    assert client.get("/api/v1/tests/5").status_code == 409
+    assert client.get("/api/v1/tests/5", headers=HEADERS).json()["error"]["code"] == "CONFLICT"
+    assert client.get("/api/v1/tests/5", headers=HEADERS).status_code == 409
 
     stub_service(client, InvalidInputError("time_limit_seconds is out of range"))
-    r = client.get("/api/v1/tests/5")
+    r = client.get("/api/v1/tests/5", headers=HEADERS)
     assert r.status_code == 400
     assert r.json()["error"]["code"] == "INVALID_INPUT"
 
@@ -164,7 +170,7 @@ def test_internal_error_is_hidden_and_logged(client, caplog):
     stub_service(client, RuntimeError(secret))
     caplog.set_level(logging.ERROR)
 
-    r = client.get("/api/v1/tests/5")
+    r = client.get("/api/v1/tests/5", headers=HEADERS)
 
     assert r.status_code == 500
     error = r.json()["error"]
@@ -182,8 +188,8 @@ def test_internal_error_is_hidden_and_logged(client, caplog):
 # --- заголовок есть и в успешном ответе, и значения уникальны
 def test_request_id_header_in_every_response(client):
     stub_service(client)
-    first = client.get("/api/v1/tests")
-    second = client.get("/api/v1/tests")
+    first = client.get("/api/v1/tests", headers=HEADERS)
+    second = client.get("/api/v1/tests", headers=HEADERS)
 
     assert first.status_code == 200
     assert first.headers["X-Request-ID"] != second.headers["X-Request-ID"]

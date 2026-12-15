@@ -3,7 +3,9 @@
 import copy
 from datetime import datetime, timezone
 
-from internal.domain import Quiz, User, Attempt, NotFoundError, IN_PROGRESS
+from internal.domain import (
+    Quiz, User, Attempt, NotFoundError, AlreadyExistsError, IN_PROGRESS,
+)
 
 
 class FakeQuizRepo:
@@ -42,15 +44,31 @@ class FakeQuizRepo:
 class FakeUserRepo:
     def __init__(self):
         self.items: dict[int, User] = {}
+        self._next = 1
 
     def add(self, user_id: int) -> None:
         self.items[user_id] = User(id=user_id, email=f"u{user_id}@example.com",
                                    username=f"u{user_id}", password_hash="hash")
 
+    async def create(self, user: User) -> None:
+        if any(u.email == user.email for u in self.items.values()):
+            raise AlreadyExistsError("resource already exists")
+        while self._next in self.items:
+            self._next += 1
+        user.id = self._next
+        user.created_at = datetime.now(timezone.utc)
+        self.items[user.id] = user
+
     async def get_by_id(self, user_id: int) -> User:
         if user_id not in self.items:
             raise NotFoundError("user not found")
         return self.items[user_id]
+
+    async def get_by_email(self, email: str) -> User:
+        for u in self.items.values():
+            if u.email == email:
+                return u
+        raise NotFoundError("user not found")
 
 
 class FakeAttemptRepo:

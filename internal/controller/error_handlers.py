@@ -16,6 +16,8 @@ from internal.domain import (
     AlreadyExistsError,
     ConflictError,
     InvalidInputError,
+    UnauthorizedError,
+    ForbiddenError,
 )
 
 logger = logging.getLogger("HTTP")
@@ -28,6 +30,8 @@ _DOMAIN_ERRORS = [
     (AlreadyExistsError, 409, "CONFLICT"),
     (ConflictError, 409, "CONFLICT"),
     (InvalidInputError, 400, "INVALID_INPUT"),
+    (UnauthorizedError, 401, "UNAUTHORIZED"),
+    (ForbiddenError, 403, "FORBIDDEN"),
 ]
 
 
@@ -36,7 +40,8 @@ def _request_id(request: Request) -> str:
 
 
 def _response(request: Request, status_code: int, code: str, message: str,
-              details: list[dict] | None = None) -> JSONResponse:
+              details: list[dict] | None = None,
+              headers: dict[str, str] | None = None) -> JSONResponse:
     request_id = _request_id(request)
     body = {"error": {
         "code": code,
@@ -46,14 +51,16 @@ def _response(request: Request, status_code: int, code: str, message: str,
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }}
     return JSONResponse(status_code=status_code, content=body,
-                        headers={"X-Request-ID": request_id})
+                        headers={**(headers or {}), "X-Request-ID": request_id})
 
 
 def _domain_handler(status_code: int, code: str):
     async def handler(request: Request, exc: Exception):
         # исходная причина (например, имя ограничения БД) остаётся только в журнале
         logger.info("%s: %s (cause: %r)", type(exc).__name__, exc, exc.__cause__)
-        return _response(request, status_code, code, str(exc))
+        # для 401 по стандарту сообщаем, какая схема аутентификации ожидается
+        headers = {"WWW-Authenticate": "Bearer"} if status_code == 401 else None
+        return _response(request, status_code, code, str(exc), headers=headers)
     return handler
 
 

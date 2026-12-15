@@ -23,6 +23,9 @@ from internal.repository.postgres import (
     PgUserRepo, PgQuizRepo, PgQuestionRepo, PgAttemptRepo,
 )
 from internal.controller.setup import configure_web
+from internal.security.passwords import PasswordHasher
+from internal.security.tokens import TokenService
+from internal.service.clock import system_clock
 
 
 @asynccontextmanager
@@ -35,6 +38,10 @@ async def lifespan(app: FastAPI):
     app.state.quiz_repo = PgQuizRepo(db.pool)
     app.state.question_repo = PgQuestionRepo(db.pool)
     app.state.attempt_repo = PgAttemptRepo(db.pool)
+
+    # Безопасность: секрет и срок жизни токена берутся из переменных окружения
+    app.state.password_hasher = PasswordHasher()
+    app.state.token_service = TokenService(config.JWT_SECRET, config.JWT_TTL, system_clock)
 
     yield
     await db.close()

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from internal.domain import (
-    Attempt, ConflictError, IN_PROGRESS, FINISHED, EXPIRED,
+    Actor, Attempt, ConflictError, ForbiddenError, IN_PROGRESS, FINISHED, EXPIRED,
 )
 from internal.repository.interfaces import (
     AttemptRepository, QuizRepository, UserRepository,
@@ -41,11 +41,21 @@ class AttemptService:
         await self._attempts.create(attempt)
         return attempt
 
-    async def get(self, attempt_id: int) -> Attempt:
-        return await self._attempts.get_by_id(attempt_id)
+    @staticmethod
+    def _ensure_access(attempt: Attempt, actor: Actor) -> None:
+        """Владение ресурсом (Ownership): чужую попытку видит и завершает только
+        её владелец; роль author (аналог admin) имеет доступ ко всем попыткам."""
+        if attempt.user_id != actor.user_id and not actor.is_author:
+            raise ForbiddenError("access denied to another user's attempt")
 
-    async def finish(self, attempt_id: int) -> Attempt:
+    async def get(self, attempt_id: int, actor: Actor) -> Attempt:
         attempt = await self._attempts.get_by_id(attempt_id)
+        self._ensure_access(attempt, actor)
+        return attempt
+
+    async def finish(self, attempt_id: int, actor: Actor) -> Attempt:
+        attempt = await self._attempts.get_by_id(attempt_id)
+        self._ensure_access(attempt, actor)
 
         # Правило 5: завершить можно только незавершённую попытку (повтор -> 409)
         if attempt.status != IN_PROGRESS:
